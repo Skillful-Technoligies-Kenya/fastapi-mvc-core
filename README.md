@@ -26,7 +26,7 @@ Install directly from this Git repository or a local clone across any of your Fa
 
 ```bash
 # Install directly from Git
-pip install "fastapi-mvc-core @ git+https://github.com/your-org/fastapi-mvc-core.git"
+pip install "fastapi-mvc-core @ git+https://github.com/Skillful-Technoligies-Kenya/fastapi-mvc-core.git"
 
 # Or install locally in editable mode
 git clone <your-repo-url>
