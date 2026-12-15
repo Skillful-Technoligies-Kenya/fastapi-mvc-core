@@ -3,9 +3,9 @@ from contextlib import asynccontextmanager
 from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from fastapi_mvc_core import (
     BaseController,
     BaseService,
@@ -13,6 +13,7 @@ from fastapi_mvc_core import (
     SoftDeleteMixin,
     TenantMixin,
     TimestampMixin,
+    UserAuditMixin,
     build_schemas_from_model,
     scaffold_crud_router,
 )
@@ -30,28 +31,31 @@ async def get_async_db() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
-class Category(Base, TimestampMixin, SoftDeleteMixin, TenantMixin):
+class Category(Base, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixin):
     __tablename__ = "categories"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False)
-    slug = Column(String(100), nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    items = relationship("Item", back_populates="category", lazy="raise_on_sql")
+    items: Mapped[list["Item"]] = relationship(
+        "Item", back_populates="category", lazy="raise_on_sql"
+    )
 
 
-class Item(Base, TimestampMixin, SoftDeleteMixin, TenantMixin):
+class Item(Base, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixin):
     __tablename__ = "items"
 
-    id = Column(Integer, primary_key=True, index=True)
-    title = Column(String(200), index=True, nullable=False)
-    description = Column(String(500), nullable=True)
-    is_active = Column(Boolean, default=True, nullable=False)
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
-    created_by = Column(Integer, nullable=True, info={"read_only": True})
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
 
-    category = relationship("Category", back_populates="items", lazy="raise_on_sql")
+    category: Mapped["Category"] = relationship(
+        "Category", back_populates="items", lazy="raise_on_sql"
+    )
 
 
 class ItemService(BaseService[Item, Any, Any]):
@@ -63,8 +67,6 @@ class ItemService(BaseService[Item, Any, Any]):
     ) -> dict[str, Any]:
         data = await super().before_add(db, data, ctx)
         data["title"] = data["title"].strip().title()
-        if ctx and ctx.user_id is not None:
-            data["created_by"] = ctx.user_id
         return data
 
     async def before_delete(

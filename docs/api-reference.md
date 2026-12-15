@@ -36,6 +36,16 @@ def scaffold_crud_router(
 ## `build_schemas_from_model`
 
 ```python
+SYSTEM_MANAGED_FIELDS = {
+    "id",
+    "created_at",
+    "updated_at",
+    "created_by",
+    "updated_by",
+    "deleted_at",
+    "tenant_id",
+}
+
 def build_schemas_from_model(
     model: type[Any],
     *,
@@ -46,6 +56,15 @@ def build_schemas_from_model(
 ```
 
 Returns a frozen `ModelSchemaBundle(create, update, filter, response)` containing dynamically synthesized Pydantic v2 `BaseModel` classes.
+
+---
+
+## Mixins (`fastapi_mvc_core.mixins`)
+
+- **`TimestampMixin`**: `created_at: Mapped[datetime]`, `updated_at: Mapped[datetime]`
+- **`UserAuditMixin`**: `created_by: Mapped[int | None]`, `updated_by: Mapped[int | None]`
+- **`SoftDeleteMixin`**: `deleted_at: Mapped[datetime | None]`
+- **`TenantMixin`**: `tenant_id: Mapped[int]`
 
 ---
 
@@ -62,9 +81,9 @@ Returns a frozen `ModelSchemaBundle(create, update, filter, response)` containin
   - `await delete(db, obj, *, hard_delete=False, ctx=None) -> None`
 - **Overridable Hooks**:
   - `apply_filters(stmt, filters) -> Select`
-  - `await before_add(db, data, ctx) -> dict[str, Any]`
+  - `await before_add(db, data, ctx) -> dict[str, Any]` (auto-populates `tenant_id` and `created_by`)
   - `await after_add(db, obj, ctx) -> ModelType`
-  - `await before_update(db, obj, data, ctx) -> dict[str, Any]`
+  - `await before_update(db, obj, data, ctx) -> dict[str, Any]` (auto-populates `updated_by`)
   - `await after_update(db, obj, ctx) -> ModelType`
   - `await before_delete(db, obj, ctx) -> None`
   - `await after_delete(db, obj, ctx) -> None`

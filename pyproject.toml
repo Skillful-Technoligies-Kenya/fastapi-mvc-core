@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fastapi-mvc-core"
-version = "0.1.0"
-description = "Reusable async FastAPI generic MVC scaffolding with SQLAlchemy 2.0 introspection, lifecycle hooks, multi-tenancy, soft deletes, eager loading, and dual pagination."
+version = "0.2.0"
+description = "Reusable async FastAPI generic MVC scaffolding with SQLAlchemy 2.0 Mapped introspection, lifecycle hooks, multi-tenancy, soft deletes, user audit mixins, eager loading, and dual pagination."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

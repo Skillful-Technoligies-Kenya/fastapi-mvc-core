@@ -1,14 +1,15 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, DateTime, Integer
+from sqlalchemy import DateTime, Integer
+from sqlalchemy.orm import Mapped, mapped_column
 
 
 class TimestampMixin:
-    created_at = Column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
-    updated_at = Column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
@@ -16,9 +17,22 @@ class TimestampMixin:
     )
 
 
+class UserAuditMixin:
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+
+
 class SoftDeleteMixin:
-    deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
 
 
 class TenantMixin:
-    tenant_id = Column(Integer, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, nullable=False, index=True
+    )

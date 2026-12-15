@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import RelationshipDirection, joinedload, selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
 from fastapi_mvc_core.context import RequestContext
-from fastapi_mvc_core.mixins import SoftDeleteMixin, TenantMixin
+from fastapi_mvc_core.mixins import SoftDeleteMixin, TenantMixin, UserAuditMixin
 
 ModelType = TypeVar("ModelType", bound=Any)
 CreateSchemaType = TypeVar("CreateSchemaType", bound=BaseModel)
@@ -78,6 +78,8 @@ class BaseService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     ) -> dict[str, Any]:
         if issubclass(self.model, TenantMixin) and ctx and ctx.tenant_id is not None:
             data.setdefault("tenant_id", ctx.tenant_id)
+        if issubclass(self.model, UserAuditMixin) and ctx and ctx.user_id is not None:
+            data.setdefault("created_by", ctx.user_id)
         return data
 
     async def after_add(
@@ -92,6 +94,8 @@ class BaseService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         data: dict[str, Any],
         ctx: RequestContext | None,
     ) -> dict[str, Any]:
+        if issubclass(self.model, UserAuditMixin) and ctx and ctx.user_id is not None:
+            data.setdefault("updated_by", ctx.user_id)
         return data
 
     async def after_update(
@@ -229,6 +233,8 @@ class BaseService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
 
         if isinstance(obj, SoftDeleteMixin) and not hard_delete:
             obj.deleted_at = datetime.now(timezone.utc)
+            if isinstance(obj, UserAuditMixin) and ctx and ctx.user_id is not None:
+                obj.updated_by = ctx.user_id
         else:
             await db.delete(obj)
 

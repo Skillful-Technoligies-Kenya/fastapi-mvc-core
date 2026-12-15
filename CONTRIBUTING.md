@@ -23,6 +23,6 @@ Thank you for contributing to `fastapi-mvc-core`!
 ## Coding Standards
 
 - Keep `fastapi-mvc-core` completely **database-engine agnostic** (never hardcode `engine` or `DeclarativeBase` inside `src/fastapi_mvc_core/`).
-- Use SQLAlchemy 2.0+ async constructs (`select()`, `AsyncSession`) and ensure all relationships in tests/examples use `lazy="raise_on_sql"` to catch accidental lazy loads.
+- Use SQLAlchemy 2.0+ `Mapped` / `mapped_column` typing and async constructs (`select()`, `AsyncSession`), and ensure all relationships in tests/examples use `lazy="raise_on_sql"`.
 - Document public APIs and update `docs/` whenever adding new hooks, mixins, or router options.
 - Follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`).

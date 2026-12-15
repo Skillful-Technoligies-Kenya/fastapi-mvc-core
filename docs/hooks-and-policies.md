@@ -8,12 +8,14 @@ Every write operation exposes asynchronous `before_*` and `after_*` hooks receiv
 
 | Hook Method | Signature | Typical Use Cases |
 | :--- | :--- | :--- |
-| `before_add` | `async (db, data: dict, ctx) -> dict` | Normalize strings, generate slugs, stamp `created_by = ctx.user_id`, inject `tenant_id` |
+| `before_add` | `async (db, data: dict, ctx) -> dict` | Normalize strings, generate slugs, auto-populate `tenant_id` and `created_by` |
 | `after_add` | `async (db, obj: Model, ctx) -> Model` | Emit domain events, enqueue background jobs, write creation audit logs |
-| `before_update` | `async (db, obj: Model, data: dict, ctx) -> dict` | Enforce state-machine transitions, prevent modifying locked fields, compute derived columns |
+| `before_update` | `async (db, obj: Model, data: dict, ctx) -> dict` | Enforce state-machine transitions, auto-populate `updated_by`, compute derived columns |
 | `after_update` | `async (db, obj: Model, ctx) -> Model` | Invalidate caches, notify subscribers, log field diffs |
 | `before_delete` | `async (db, obj: Model, ctx) -> None` | Block deletion if business invariants fail (e.g., active subscriptions or open invoices) |
 | `after_delete` | `async (db, obj: Model, ctx) -> None` | Clean up external storage objects or revoke downstream permissions |
+
+> **Important:** When overriding `before_add` or `before_update`, call `data = await super().before_add(db, data, ctx)` (or `super().before_update(...)`) so automatic `TenantMixin` (`tenant_id`) and `UserAuditMixin` (`created_by` / `updated_by`) stamping still runs.
 
 ### Example: Custom Service Hooks
 
@@ -30,8 +32,7 @@ class InvoiceService(BaseService[Invoice, Any, Any]):
         self, db: AsyncSession, data: dict[str, Any], ctx: RequestContext | None
     ) -> dict[str, Any]:
         data = await super().before_add(db, data, ctx)
-        if ctx and ctx.user_id:
-            data["issued_by"] = ctx.user_id
+        data["reference"] = data["reference"].strip().upper()
         return data
 
     async def before_delete(
@@ -66,10 +67,10 @@ class InvoiceController(BaseController[Invoice, Any, Any, Any, InvoiceService]):
         ctx: RequestContext | None,
     ) -> None:
         if action in {"update", "delete"}:
-            if not ctx or (not ctx.is_admin and obj.issued_by != ctx.user_id):
+            if not ctx or (not ctx.is_admin and obj.created_by != ctx.user_id):
                 raise HTTPException(
                     status_code=403,
-                    detail="Only the issuer or an admin can modify this invoice.",
+                    detail="Only the creator or an admin can modify this invoice.",
                 )
 ```
 
