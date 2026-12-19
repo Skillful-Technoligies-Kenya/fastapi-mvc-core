@@ -204,3 +204,24 @@ async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: As
     cursor_page = await client.get("/items/cursor?limit=2", headers=TENANT_A_USER_1)
     assert cursor_page.json()["has_more"] is True
     assert cursor_page.json()["next_cursor"] is not None
+
+
+@pytest.mark.asyncio
+async def test_list_categories_validates_orm_rows_with_generated_schema(client: AsyncClient):
+    create_response = await client.post(
+        "/categories/",
+        json={"name": "Hardware", "slug": "hardware"},
+        headers=TENANT_A_USER_1,
+    )
+    assert create_response.status_code == 201
+
+    list_response = await client.get("/categories/", headers=TENANT_A_USER_1)
+
+    assert list_response.status_code == 200
+    assert list_response.json()["total"] == 1
+    assert list_response.json()["items"][0]["name"] == "Hardware"
+
+    cursor_response = await client.get("/categories/cursor", headers=TENANT_A_USER_1)
+
+    assert cursor_response.status_code == 200
+    assert cursor_response.json()["items"][0]["name"] == "Hardware"

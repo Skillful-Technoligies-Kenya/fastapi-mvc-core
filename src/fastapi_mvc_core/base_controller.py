@@ -73,7 +73,8 @@ class BaseController(
             filters=filters,
             ctx=ctx,
         )
-        return PaginatedResponse(
+        # FastAPI applies the concrete response schema at the route boundary.
+        return PaginatedResponse.model_construct(
             total=total,
             skip=skip,
             limit=limit,
@@ -99,7 +100,8 @@ class BaseController(
             filters=filters,
             ctx=ctx,
         )
-        return CursorPaginatedResponse(
+        # FastAPI applies the concrete response schema at the route boundary.
+        return CursorPaginatedResponse.model_construct(
             limit=limit,
             next_cursor=next_cursor,
             has_more=has_more,
