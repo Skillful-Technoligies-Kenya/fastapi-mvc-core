@@ -3,7 +3,12 @@ from fastapi_mvc_core.base_schema import CursorPaginatedResponse, PaginatedRespo
 from fastapi_mvc_core.base_service import BaseService
 from fastapi_mvc_core.context import RequestContext, default_context
 from fastapi_mvc_core.crud_registry import scaffold_crud_router
-from fastapi_mvc_core.mixins import SoftDeleteMixin, TenantMixin, TimestampMixin
+from fastapi_mvc_core.mixins import (
+    SoftDeleteMixin,
+    TenantMixin,
+    TimestampMixin,
+    UserAuditMixin,
+)
 from fastapi_mvc_core.router_factory import create_crud_router
 from fastapi_mvc_core.schema_factory import (
     ModelSchemaBundle,
@@ -11,7 +16,7 @@ from fastapi_mvc_core.schema_factory import (
     build_schemas_from_model,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -25,6 +30,7 @@ __all__ = [
     "SoftDeleteMixin",
     "TenantMixin",
     "TimestampMixin",
+    "UserAuditMixin",
     "build_schemas_from_model",
     "create_crud_router",
     "default_context",

@@ -3,7 +3,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, create_model
 from sqlalchemy import inspect as sa_inspect
 
-SYSTEM_MANAGED_FIELDS = {"id", "created_at", "updated_at", "deleted_at", "tenant_id"}
+SYSTEM_MANAGED_FIELDS = {
+    "id",
+    "created_at",
+    "updated_at",
+    "created_by",
+    "updated_by",
+    "deleted_at",
+    "tenant_id",
+}
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0%2B-red.svg)](https://www.sqlalchemy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A reusable, installable Python package for **FastAPI + Async SQLAlchemy 2.0+** projects that eliminates repetitive CRUD schemas, repositories, controllers, and routers. Define your SQLAlchemy models once and let the framework scaffold typed Pydantic v2 schemas, async services with lifecycle hooks, policy-aware controllers, and REST endpoints automatically.
+A reusable, installable Python package for **FastAPI + Async SQLAlchemy 2.0+** projects that eliminates repetitive CRUD schemas, repositories, controllers, and routers. Define your SQLAlchemy 2.0 `Mapped` models once and let the framework scaffold typed Pydantic v2 schemas, async services with lifecycle hooks, policy-aware controllers, and REST endpoints automatically.
 
 ---
 
@@ -14,7 +14,7 @@ A reusable, installable Python package for **FastAPI + Async SQLAlchemy 2.0+** p
 
 - **[Architecture & Lifecycle Execution Flow](docs/architecture.md)** — Layer responsibilities, request lifecycle diagrams, and design principles.
 - **[Lifecycle Hooks & Authorization Policies](docs/hooks-and-policies.md)** — Customizing `BaseService` (`before_add`, `after_update`, `before_delete`) and `BaseController` (`check_access`, `before_create_request`).
-- **[Mixins, Multi-Tenancy & Soft Deletes](docs/mixins-and-tenancy.md)** — Automatic `tenant_id` isolation, non-destructive `deleted_at` deletions, timestamps, and `RequestContext` integration.
+- **[Mixins, Multi-Tenancy & Audit Tracking](docs/mixins-and-tenancy.md)** — `Mapped` mixins (`TimestampMixin`, `UserAuditMixin`, `SoftDeleteMixin`, `TenantMixin`) and `RequestContext` integration.
 - **[Pagination, Filtering & Async Eager Loading](docs/pagination-and-loading.md)** — Offset vs. cursor pagination, dynamic `?search=` / column filters, and preventing `MissingGreenlet` with `?include=`.
 - **[API Reference](docs/api-reference.md)** — Complete signatures and configuration options for every exported class and helper.
 
@@ -26,7 +26,7 @@ Install directly from this Git repository or a local clone across any of your Fa
 
 ```bash
 # Install directly from Git
-pip install "fastapi-mvc-core @ git+https://github.com/Skillful-Technoligies-Kenya/fastapi-mvc-core.git"
+pip install "fastapi-mvc-core @ git+https://github.com/your-org/fastapi-mvc-core.git"
 
 # Or install locally in editable mode
 git clone <your-repo-url>
@@ -44,24 +44,25 @@ pip install -e "./fastapi-mvc-core[dev]"
 
 ```python
 from fastapi import FastAPI
-from sqlalchemy import Boolean, Column, Integer, String
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy import Boolean, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from fastapi_mvc_core import (
     SoftDeleteMixin,
     TenantMixin,
     TimestampMixin,
+    UserAuditMixin,
     scaffold_crud_router,
 )
 
 class Base(DeclarativeBase):
     pass
 
-class Product(Base, TimestampMixin, SoftDeleteMixin, TenantMixin):
+class Product(Base, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixin):
     __tablename__ = "products"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(150), nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 app = FastAPI(title="My Service")
 
@@ -75,11 +76,11 @@ app.include_router(
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `POST` | `/products/` | Create record (auto-injects `tenant_id` from `RequestContext`) |
+| `POST` | `/products/` | Create record (auto-injects `tenant_id` & `created_by` from `RequestContext`); use `?include=` for eager-loaded response relationships |
 | `GET` | `/products/` | Offset-paginated list with `?skip=`, `?limit=`, `?sort_by=`, `?descending=`, `?include=`, `?search=`, and column filters |
 | `GET` | `/products/cursor` | Keyset cursor-paginated list (`?cursor=`, `?limit=`, `?include=`) |
 | `GET` | `/products/{obj_id}` | Fetch single record by primary key with optional `?include=` eager loading |
-| `PATCH` | `/products/{obj_id}` | Partial update (`exclude_unset=True`) |
+| `PATCH` | `/products/{obj_id}` | Partial update (`exclude_unset=True`), auto-stamps `updated_by`, and supports optional `?include=` eager-loaded response relationships |
 | `DELETE` | `/products/{obj_id}` | Soft-delete (`deleted_at = now()`) or permanent delete (`?hard_delete=true`) |
 
 ---

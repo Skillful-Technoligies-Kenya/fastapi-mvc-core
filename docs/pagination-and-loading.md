@@ -47,7 +47,7 @@ Response envelope (`CursorPaginatedResponse[T]`):
 
 `build_schemas_from_model` generates a `<Model>Filter` Pydantic query model containing:
 - `search: str | None = None` — Automatically builds a case-insensitive `OR` across every `String` column (`col.ilike(f"%{search}%")`).
-- Every scalar column (`int`, `str`, `bool`, `float`) as an optional exact-match query parameter (e.g., `?is_active=true&category_id=3`).
+- Every scalar column (`int`, `str`, `bool`, `float`) as an optional exact-match query parameter (e.g., `?is_active=true&category_id=3&created_by=42`).
 
 Override `BaseService.apply_filters(stmt, filters)` to add range filters (`min_price`, `created_after`) or custom SQL expressions.
 
@@ -58,15 +58,21 @@ Override `BaseService.apply_filters(stmt, filters)` to add range filters (`min_p
 In Async SQLAlchemy 2.0, implicit lazy loading raises `sqlalchemy.exc.MissingGreenlet` when Pydantic serializes relationships.
 
 ### Recommended Model Configuration
-Always define relationships with `lazy="raise_on_sql"` and configure your `async_sessionmaker` with `expire_on_commit=False`:
+Always define `Mapped` relationships with `lazy="raise_on_sql"` and configure your `async_sessionmaker` with `expire_on_commit=False`:
 
 ```python
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 class Item(Base):
     __tablename__ = "items"
-    id = Column(Integer, primary_key=True)
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
 
-    category = relationship("Category", back_populates="items", lazy="raise_on_sql")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
+
+    category: Mapped["Category"] = relationship(
+        "Category", back_populates="items", lazy="raise_on_sql"
+    )
 ```
 
 ### Requesting Relationships Dynamically

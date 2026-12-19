@@ -5,9 +5,9 @@ import pytest_asyncio
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from fastapi_mvc_core import (
     BaseController,
     BaseService,
@@ -15,39 +15,44 @@ from fastapi_mvc_core import (
     SoftDeleteMixin,
     TenantMixin,
     TimestampMixin,
+    UserAuditMixin,
     build_schemas_from_model,
     scaffold_crud_router,
 )
 
-TENANT_A = {"X-Tenant-Id": "10", "X-User-Id": "42"}
-TENANT_B = {"X-Tenant-Id": "20", "X-User-Id": "99"}
+TENANT_A_USER_1 = {"X-Tenant-Id": "10", "X-User-Id": "42"}
+TENANT_A_USER_2 = {"X-Tenant-Id": "10", "X-User-Id": "77"}
+TENANT_B_USER_3 = {"X-Tenant-Id": "20", "X-User-Id": "99"}
 
 
 class TestBase(DeclarativeBase):
     pass
 
 
-class Category(TestBase, TimestampMixin, SoftDeleteMixin, TenantMixin):
+class Category(TestBase, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixin):
     __tablename__ = "categories"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False)
-    slug = Column(String(100), nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    items = relationship("Item", back_populates="category", lazy="raise_on_sql")
+    items: Mapped[list["Item"]] = relationship(
+        "Item", back_populates="category", lazy="raise_on_sql"
+    )
 
 
-class Item(TestBase, TimestampMixin, SoftDeleteMixin, TenantMixin):
+class Item(TestBase, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixin):
     __tablename__ = "items"
 
-    id = Column(Integer, primary_key=True, index=True)
-    title = Column(String(200), index=True, nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
-    created_by = Column(Integer, nullable=True, info={"read_only": True})
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), index=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
 
-    category = relationship("Category", back_populates="items", lazy="raise_on_sql")
+    category: Mapped["Category"] = relationship(
+        "Category", back_populates="items", lazy="raise_on_sql"
+    )
 
 
 class ItemService(BaseService[Item, Any, Any]):
@@ -59,8 +64,6 @@ class ItemService(BaseService[Item, Any, Any]):
     ) -> dict[str, Any]:
         data = await super().before_add(db, data, ctx)
         data["title"] = data["title"].strip().title()
-        if ctx and ctx.user_id is not None:
-            data["created_by"] = ctx.user_id
         return data
 
     async def before_delete(
@@ -138,54 +141,93 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient, None]:
 
 
 @pytest.mark.asyncio
-async def test_package_end_to_end(client: AsyncClient):
+async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: AsyncClient):
     cat_res = await client.post(
         "/categories/",
         json={"name": "Hardware", "slug": "hardware"},
-        headers=TENANT_A,
+        headers=TENANT_A_USER_1,
     )
     assert cat_res.status_code == 201
-    cat_id = cat_res.json()["id"]
+    cat_data = cat_res.json()
+    cat_id = cat_data["id"]
+    assert cat_data["created_by"] == 42
+    assert cat_data["updated_by"] is None
 
     # Tenant isolation
-    assert (await client.get(f"/categories/{cat_id}", headers=TENANT_B)).status_code == 404
+    assert (await client.get(f"/categories/{cat_id}", headers=TENANT_B_USER_3)).status_code == 404
 
-    # Custom before_add hook & eager loading
+    # Custom before_add hook, UserAuditMixin created_by, and eager loading
     item_res = await client.post(
-        "/items/",
+        "/items/?include=category",
         json={"title": "  wireless mouse  ", "category_id": cat_id},
-        headers=TENANT_A,
+        headers=TENANT_A_USER_1,
     )
     assert item_res.status_code == 201
     item = item_res.json()
     assert item["title"] == "Wireless Mouse"
     assert item["created_by"] == 42
+    assert item["updated_by"] is None
+    assert item["category"]["slug"] == "hardware"
 
-    detail = await client.get(f"/items/{item['id']}?include=category", headers=TENANT_A)
+    detail = await client.get(f"/items/{item['id']}?include=category", headers=TENANT_A_USER_1)
     assert detail.status_code == 200
     assert detail.json()["category"]["slug"] == "hardware"
 
-    # Custom before_delete hook + soft delete
-    blocked = await client.delete(f"/items/{item['id']}", headers=TENANT_A)
+    # Custom before_delete hook + UserAuditMixin updated_by on update & soft delete
+    blocked = await client.delete(f"/items/{item['id']}", headers=TENANT_A_USER_1)
     assert blocked.status_code == 400
 
-    await client.patch(f"/items/{item['id']}", json={"is_active": False}, headers=TENANT_A)
-    deleted = await client.delete(f"/items/{item['id']}", headers=TENANT_A)
+    patch_res = await client.patch(
+        f"/items/{item['id']}?include=category",
+        json={"is_active": False},
+        headers=TENANT_A_USER_2,
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["created_by"] == 42
+    assert patch_res.json()["updated_by"] == 77
+
+    deleted = await client.delete(f"/items/{item['id']}", headers=TENANT_A_USER_2)
     assert deleted.status_code == 200
-    assert (await client.get(f"/items/{item['id']}", headers=TENANT_A)).status_code == 404
+    assert (await client.get(f"/items/{item['id']}", headers=TENANT_A_USER_1)).status_code == 404
 
     # Cursor & offset pagination
     for i in range(4):
         await client.post(
-            "/items/",
+            "/items/?include=category",
             json={"title": f"Monitor {i}", "category_id": cat_id},
-            headers=TENANT_A,
+            headers=TENANT_A_USER_1,
         )
 
-    page = await client.get("/items/?skip=0&limit=2&search=Monitor", headers=TENANT_A)
+    page = await client.get(
+        "/items/?skip=0&limit=2&search=Monitor&include=category",
+        headers=TENANT_A_USER_1,
+    )
     assert page.json()["total"] == 4
     assert page.json()["has_more"] is True
 
-    cursor_page = await client.get("/items/cursor?limit=2", headers=TENANT_A)
+    cursor_page = await client.get(
+        "/items/cursor?limit=2&include=category", headers=TENANT_A_USER_1
+    )
     assert cursor_page.json()["has_more"] is True
     assert cursor_page.json()["next_cursor"] is not None
+
+
+@pytest.mark.asyncio
+async def test_list_categories_validates_orm_rows_with_generated_schema(client: AsyncClient):
+    create_response = await client.post(
+        "/categories/",
+        json={"name": "Hardware", "slug": "hardware"},
+        headers=TENANT_A_USER_1,
+    )
+    assert create_response.status_code == 201
+
+    list_response = await client.get("/categories/", headers=TENANT_A_USER_1)
+
+    assert list_response.status_code == 200
+    assert list_response.json()["total"] == 1
+    assert list_response.json()["items"][0]["name"] == "Hardware"
+
+    cursor_response = await client.get("/categories/cursor", headers=TENANT_A_USER_1)
+
+    assert cursor_response.status_code == 200
+    assert cursor_response.json()["items"][0]["name"] == "Hardware"
