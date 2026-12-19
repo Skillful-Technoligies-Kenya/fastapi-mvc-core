@@ -158,7 +158,7 @@ async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: As
 
     # Custom before_add hook, UserAuditMixin created_by, and eager loading
     item_res = await client.post(
-        "/items/",
+        "/items/?include=category",
         json={"title": "  wireless mouse  ", "category_id": cat_id},
         headers=TENANT_A_USER_1,
     )
@@ -167,6 +167,7 @@ async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: As
     assert item["title"] == "Wireless Mouse"
     assert item["created_by"] == 42
     assert item["updated_by"] is None
+    assert item["category"]["slug"] == "hardware"
 
     detail = await client.get(f"/items/{item['id']}?include=category", headers=TENANT_A_USER_1)
     assert detail.status_code == 200
@@ -177,7 +178,7 @@ async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: As
     assert blocked.status_code == 400
 
     patch_res = await client.patch(
-        f"/items/{item['id']}",
+        f"/items/{item['id']}?include=category",
         json={"is_active": False},
         headers=TENANT_A_USER_2,
     )
@@ -192,16 +193,21 @@ async def test_package_end_to_end_with_mapped_mixins_and_audit_fields(client: As
     # Cursor & offset pagination
     for i in range(4):
         await client.post(
-            "/items/",
+            "/items/?include=category",
             json={"title": f"Monitor {i}", "category_id": cat_id},
             headers=TENANT_A_USER_1,
         )
 
-    page = await client.get("/items/?skip=0&limit=2&search=Monitor", headers=TENANT_A_USER_1)
+    page = await client.get(
+        "/items/?skip=0&limit=2&search=Monitor&include=category",
+        headers=TENANT_A_USER_1,
+    )
     assert page.json()["total"] == 4
     assert page.json()["has_more"] is True
 
-    cursor_page = await client.get("/items/cursor?limit=2", headers=TENANT_A_USER_1)
+    cursor_page = await client.get(
+        "/items/cursor?limit=2&include=category", headers=TENANT_A_USER_1
+    )
     assert cursor_page.json()["has_more"] is True
     assert cursor_page.json()["next_cursor"] is not None
 

@@ -31,6 +31,9 @@ def scaffold_crud_router(
 - **`context_dependency`**: FastAPI dependency returning a `RequestContext`.
 - **`enable_cursor_endpoint`**: Registers `GET {prefix}/cursor` when `True`.
 
+The create and update endpoints accept `?include=relation1,relation2` to eager-load
+relationships included in their response schema.
+
 ---
 
 ## `build_schemas_from_model`

@@ -76,11 +76,11 @@ app.include_router(
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `POST` | `/products/` | Create record (auto-injects `tenant_id` & `created_by` from `RequestContext`) |
+| `POST` | `/products/` | Create record (auto-injects `tenant_id` & `created_by` from `RequestContext`); use `?include=` for eager-loaded response relationships |
 | `GET` | `/products/` | Offset-paginated list with `?skip=`, `?limit=`, `?sort_by=`, `?descending=`, `?include=`, `?search=`, and column filters |
 | `GET` | `/products/cursor` | Keyset cursor-paginated list (`?cursor=`, `?limit=`, `?include=`) |
 | `GET` | `/products/{obj_id}` | Fetch single record by primary key with optional `?include=` eager loading |
-| `PATCH` | `/products/{obj_id}` | Partial update (`exclude_unset=True`) and auto-stamps `updated_by` |
+| `PATCH` | `/products/{obj_id}` | Partial update (`exclude_unset=True`), auto-stamps `updated_by`, and supports optional `?include=` eager-loaded response relationships |
 | `DELETE` | `/products/{obj_id}` | Soft-delete (`deleted_at = now()`) or permanent delete (`?hard_delete=true`) |
 
 ---

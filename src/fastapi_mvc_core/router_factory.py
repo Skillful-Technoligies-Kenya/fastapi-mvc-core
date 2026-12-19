@@ -1,6 +1,6 @@
 from collections.abc import AsyncGenerator, Callable
 from typing import Any
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi_mvc_core.base_controller import BaseController
@@ -36,13 +36,36 @@ def create_crud_router(
     ) -> dict[str, Any]:
         return params.model_dump(exclude_none=True) if params else {}
 
+    async def reload_with_includes(
+        obj: Any,
+        include: str | None,
+        db: AsyncSession,
+        ctx: RequestContext,
+    ) -> Any:
+        relations = _parse_include(include)
+        if not relations:
+            return obj
+
+        loaded_obj = await controller.service.get_by_id(
+            db, obj.id, include=relations, ctx=ctx
+        )
+        if loaded_obj is None:
+            raise HTTPException(
+                status_code=500, detail="Resource could not be reloaded"
+            )
+        return loaded_obj
+
     @router.post("/", response_model=response_schema, status_code=201)
     async def create_item(
         payload: create_schema,  # type: ignore
+        include: str | None = Query(
+            default=None, description="Comma-separated relations to eager-load"
+        ),
         db: AsyncSession = Depends(db_dependency),
         ctx: RequestContext = Depends(context_dependency),
     ):
-        return await controller.create(db, payload, ctx=ctx)
+        obj = await controller.create(db, payload, ctx=ctx)
+        return await reload_with_includes(obj, include, db, ctx)
 
     @router.get("/", response_model=PaginatedResponse[response_schema])  # type: ignore
     async def list_items(
@@ -107,10 +130,14 @@ def create_crud_router(
     async def update_item(
         obj_id: int,
         payload: update_schema,  # type: ignore
+        include: str | None = Query(
+            default=None, description="Comma-separated relations to eager-load"
+        ),
         db: AsyncSession = Depends(db_dependency),
         ctx: RequestContext = Depends(context_dependency),
     ):
-        return await controller.update(db, obj_id, payload, ctx=ctx)
+        obj = await controller.update(db, obj_id, payload, ctx=ctx)
+        return await reload_with_includes(obj, include, db, ctx)
 
     @router.delete("/{obj_id}")
     async def delete_item(
