@@ -2,7 +2,17 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any, Generic, TypeVar
 from pydantic import BaseModel
-from sqlalchemy import Select, String, asc, desc, func, inspect as sa_inspect, or_, select
+from sqlalchemy import (
+    Select,
+    String,
+    asc,
+    cast,
+    desc,
+    func,
+    inspect as sa_inspect,
+    or_,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import RelationshipDirection, joinedload, selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
@@ -57,14 +67,15 @@ class BaseService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         remaining = dict(filters)
         search = remaining.pop("search", None)
         if search:
-            string_cols = [
-                col
-                for col in self.model.__table__.columns
-                if isinstance(col.type, String)
-            ]
-            if string_cols:
+            columns = list(self.model.__table__.columns)
+            if columns:
                 stmt = stmt.where(
-                    or_(*(col.ilike(f"%{search}%") for col in string_cols))
+                    or_(
+                        *(
+                            cast(col, String).ilike(f"%{search}%")
+                            for col in columns
+                        )
+                    )
                 )
 
         for field, value in remaining.items():
