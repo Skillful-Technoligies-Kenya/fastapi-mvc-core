@@ -46,7 +46,7 @@ Response envelope (`CursorPaginatedResponse[T]`):
 ## Dynamic Query Filtering & Full-Text Search
 
 `build_schemas_from_model` generates a `<Model>Filter` Pydantic query model containing:
-- `search: str | None = None` — Automatically builds a case-insensitive `OR` across every `String` column (`col.ilike(f"%{search}%")`).
+- `search: str | None = None` — Automatically builds a case-insensitive `OR` across every mapped column after casting its value to text, so enum and non-string values can match too. Matching a non-string column uses the database's text representation.
 - Every scalar column (`int`, `str`, `bool`, `float`) as an optional exact-match query parameter (e.g., `?is_active=true&category_id=3&created_by=42`).
 
 Override `BaseService.apply_filters(stmt, filters)` to add range filters (`min_price`, `created_after`) or custom SQL expressions.

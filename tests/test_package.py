@@ -1,11 +1,12 @@
 from collections.abc import AsyncGenerator
+from enum import Enum as PythonEnum
 from typing import Any
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Boolean, ForeignKey, String
+from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from fastapi_mvc_core import (
@@ -53,6 +54,19 @@ class Item(TestBase, TimestampMixin, UserAuditMixin, SoftDeleteMixin, TenantMixi
     category: Mapped["Category"] = relationship(
         "Category", back_populates="items", lazy="raise_on_sql"
     )
+
+
+class SearchStatus(PythonEnum):
+    PUBLISHED = "published"
+    DRAFT = "draft"
+
+
+class SearchRecord(TestBase):
+    __tablename__ = "search_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[SearchStatus] = mapped_column(Enum(SearchStatus), nullable=False)
+    reference: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class ItemService(BaseService[Item, Any, Any]):
@@ -231,3 +245,29 @@ async def test_list_categories_validates_orm_rows_with_generated_schema(client: 
 
     assert cursor_response.status_code == 200
     assert cursor_response.json()["items"][0]["name"] == "Hardware"
+
+
+@pytest.mark.asyncio
+async def test_search_matches_enum_and_non_string_columns():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(SearchRecord.__table__.create)
+
+    async with AsyncSession(engine) as session:
+        session.add(
+            SearchRecord(status=SearchStatus.PUBLISHED, reference=314159)
+        )
+        await session.commit()
+
+        service = BaseService(SearchRecord)
+        enum_matches = await session.scalars(
+            service.apply_filters(select(SearchRecord), {"search": "published"})
+        )
+        numeric_matches = await session.scalars(
+            service.apply_filters(select(SearchRecord), {"search": "314159"})
+        )
+
+        assert len(enum_matches.all()) == 1
+        assert len(numeric_matches.all()) == 1
+
+    await engine.dispose()
